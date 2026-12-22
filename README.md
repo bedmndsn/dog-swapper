@@ -77,7 +77,10 @@ including puppies.
   the left-click slot. Dog Swapper does not disable it. If you use
   Menu Entry Swapper for dogs, turn off Dog Swapper's
   "Swap left-click on dogs" and keep only the rename, or remove
-  any dog / Dig rule from Menu Entry Swapper.
+  any dog / Dig rule from Menu Entry Swapper. If Menu Entry
+  Swapper ever natively supports swapping a dog's left-click to
+  Dig, Dog Swapper will drop its own swap and keep only the
+  Ze Frank nicknames.
 - **Pet Names / Named Pets (Plugin Hub):** they rename pets in the
   menu to a custom name. Dog Swapper identifies dogs by NPC
   definition, not by menu text, so it still finds renamed dogs,
