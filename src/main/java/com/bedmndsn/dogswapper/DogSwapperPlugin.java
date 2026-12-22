@@ -13,6 +13,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.MenuOpened;
@@ -26,58 +27,14 @@ import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.Text;
 
 /**
- * Dog Swapper — swaps left-click to "Dig" on dog NPCs, and renames
- * dogs in the menu to Ze Frank nicknames, one new name every 10 game ticks (6 seconds), Humphrey Dumphrey-style.
+ * Makes Dig the left-click action on dogs, and optionally renames
+ * dogs in the menu to Ze Frank nicknames, one new name every
+ * 10 game ticks (6 seconds) on each dog's own clock.
  *
- * Rename behaviour (changed 2026-12-03, user request):
- *   Each dog runs its own 10-tick clock from when it is first seen.
- *   MenuEntryAdded only displays the current alias and never advances it.
+ * Menu entries only: no automation, no input, no network requests.
  *
- * Plugin Hub review notes: this plugin performs no automation, sends
- * no input, makes no network requests, and has no third-party
- * dependencies. It only reorders / renames menu entries, which is
- * cosmetic.
- *
- * How the swap works (fixed 2026-11-21, after in-game test):
- *   Explicitly set Dig to NOT deprioritized, deprioritize Walk here
- *   when a dog is in the menu, and on MenuOpened move Dig to the
- *   left-click slot (last entry in the menu array).
- *
- * How the rename works:
- *   The rename happens in onPostMenuSort, after the menu is sorted,
- *   and with override off a dog with a custom name in Named Pets shows
- *   that custom name instead of the alias — read straight from Named
- *   Pets' config, because Named Pets only renames in onMenuOpened
- *   (right-click menu), never the hover menu (in test, 2026-12-03).
- *
- * Conflicts with other plugins (addressed 2026-12-01):
- *
- *   1. Menu Entry Swapper (built-in): it also reorders menu entries
- *      on MenuOpened, and its event order relative to ours is not
- *      guaranteed. If it has a custom swap for dogs / Dig, the two
- *      plugins will fight over the left-click slot. We do NOT try to
- *      disable it — Hub reviewers dislike plugins disabling other
- *      plugins, and silently doing so would surprise the user.
- *      Mitigation: Dog Swapper's swap is separately toggleable
- *      (config.swapLeftClick). If you use Menu Entry Swapper for
- *      dogs, turn Dog Swapper's swap off and keep only the rename,
- *      or remove any dog / Dig rule from Menu Entry Swapper.
- *      Documented in README.md, \"Conflicts\".
- *
- *   2. Pet Names / Named Pets (Plugin Hub, renames pets): the check
- *      reads the custom name straight from Named Pets' own config
- *      (group \"namedPets\", key \"name-<npc id>\") — not from the menu text.
- *
- *   3. Any other NPC-renaming plugin: same as (2) — NPC-definition
- *      lookup, not target text, is the source of truth for the breed.
- *
- * Generic dogs: Dog, Stray Dog, Guard Dog, Wild Dog, Puppy do NOT
- * have a Dig option at all (confirmed 2026-11-21, including puppies),
- * so they are deliberately NOT swapped or renamed. Earlier code
- * that swapped them was wrong.
- *
- * Target option is \"Dig\", confirmed 2026-11-20.
- * It is still configurable in the plugin settings if that changes.
+ * Generic dogs (Dog, Stray Dog, Guard Dog, Wild Dog, Puppy) have
+ * no Dig option, so they are not swapped or renamed.
  */
 @Slf4j
 @PluginDescriptor(
@@ -87,6 +44,8 @@ import net.runelite.client.util.Text;
 )
 public class DogSwapperPlugin extends Plugin
 {
+	private static final int TICKS_PER_ALIAS = 10;
+
 	@Inject
 	private Client client;
 
@@ -96,108 +55,39 @@ public class DogSwapperPlugin extends Plugin
 	@Inject
 	private ConfigManager configManager;
 
-	/**
-	 * Breed -> display names.
-	 * First entry is the real in-game name, used as the fallback.
-	 * Keep this as the single source of truth: the swap logic keys off
-	 * these names, so adding a breed here adds it everywhere.
-	 *
-	 * Nicknames are transcribed, verified by Whisper audio
-	 * transcription of the reels (2026-11-21/22, not captions).
-	 * All singular, no plurals.
-	 */
+	// Breed -> display names. The first entry is the real in-game
+	// name; breeds with only that entry are swap-only.
+	// Nicknames were heard directly from Ze Frank's audio and
+	// verified by transcription of the reels, not by captions.
+	// All singular.
 	private static final Map<String, List<String>> ALIASES = new LinkedHashMap<>();
 
 	static
 	{
-		// OSRS dog breeds — corrected 2026-11-20 from screenshot.
-		// Labrador, Chihuahua, Border Collie, Shiba, Samoyed, Spaniel,
-		// Bernese Mountain Dog, Corgi, Greyhound, Yorkie, Pug, Husky.
-		// Dalmatian and Terrier are NOT in it, and neither is
-		// German Shepherd — both are removed from the active map.
-
-		// Border Collie — Ze Frank reel DanSQDQx796.
-		// Single-c "Brocolloli" dropped (2026-11-21): same
-		// name misspelled, correct spelling is Broccololli.
 		ALIASES.put("Border Collie", Arrays.asList(
-			"Border Collie",
-			"Broccololli",
-			"Borgen Cloggie",
-			"Broccoli",
-			"Brogandors"
-		));
-
-		// Corgi — Ze Frank's own reel (@zezeiamze, Oct 22 2025):
-		// https://www.instagram.com/reel/DQHS4h0Dv9u/
-		// "Stink" dropped altogether (2026-11-21): no
-		// Corgindergen Stank / Corgendorgen Stink.
-		// Dorgi spelled with no "e", to match Corgi (2026-11-21).
-		// Crappidang: Whisper hears "Krapidons" — -dang vs -don is
-		// ambiguous in the slurred audio; hearing stands.
+			"Border Collie", "Broccololli", "Borgen Cloggie", "Broccoli", "Brogandors"));
 		ALIASES.put("Corgi", Arrays.asList(
-			"Corgi",
-			"Corgendorgen",
-			"Crappidang",
-			"Dorgi",
-			"Corgen"
-		));
-
-		// Greyhound — reel DOoz3sDjJdt (2025-09-15).
-		// Dorg is a Greyhound name ("you can't run away from your
-		// feelings, Dorg", 55.76s) — distinct from Corgi's Dorgi.
-		// Grey Grounderdank: transcribed, 2026-11-21.
+			"Corgi", "Corgendorgen", "Crappidang", "Dorgi", "Corgen"));
 		ALIASES.put("Greyhound", Arrays.asList(
-			"Greyhound",
-			"Gaygrondenhonderdonk",
-			"Noodlehorse",
-			"Grey Grounderdank",
-			"Dorg"
-		));
-
-		// Husky — reel DPZkyLhjXj2 (2025-10-04).
-		// Huskar-dang is the opening name ("horse gangdangs").
-		// Huskador is a second, later word in the same reel.
+			"Greyhound", "Gaygrondenhonderdonk", "Noodlehorse", "Grey Grounderdank", "Dorg"));
 		ALIASES.put("Husky", Arrays.asList(
-			"Husky",
-			"Huskar-dang",
-			"Huskador"
-		));
-
-		// Chihuahua — transcribed on TikTok, "Chi Chi Hua".
+			"Husky", "Huskar-dang", "Huskador"));
 		ALIASES.put("Chihuahua", Arrays.asList(
-			"Chihuahua",
-			"Chi Chi Hua"
-		));
-
-		// Pug — transcribed on TikTok, "Perg".
+			"Chihuahua", "Chi Chi Hua"));
 		ALIASES.put("Pug", Arrays.asList(
-			"Pug",
-			"Perg"
-		));
+			"Pug", "Perg"));
 
-		// OSRS breeds with no Ze Frank nickname found yet (swap only).
+		// Swap-only: no nickname found yet.
 		ALIASES.put("Labrador", Arrays.asList("Labrador"));
 		ALIASES.put("Shiba", Arrays.asList("Shiba"));
 		ALIASES.put("Samoyed", Arrays.asList("Samoyed"));
 		ALIASES.put("Spaniel", Arrays.asList("Spaniel"));
 		ALIASES.put("Bernese Mountain Dog", Arrays.asList("Bernese Mountain Dog"));
 		ALIASES.put("Yorkie", Arrays.asList("Yorkie"));
-
-		// German Shepherd — NOT an OSRS breed, kept only as a note.
-		// Nicknames transcribed: Germangerdang, Sheparperdog.
-		// Sheparperdog is the weakest audio match (Whisper hears
-		// "chupapadans" at that spot) — to re-listen by ear.
-		// No active key — matchBreed is exact-name only, and no
-		// OSRS NPC is named German Shepherd. If one ever is, add:
-		// ALIASES.put("German Shepherd", Arrays.asList(
-		// 	"German Shepherd", "Germangerdang", "Sheparperdog"));
-		// Dachshund — also not an OSRS breed. Nicknames:
-		// Darchengedinges, Hundendarken.
 	}
 
-	// Per-NPC alias position: NPC index -> index into that breed's list.
-	// Keyed by NPC, not by breed, so two Border Collies each run
-	// their own 10-tick clock from when first seen.
+	// Per-NPC alias state, keyed by NPC index so two dogs of the
+	// same breed each run their own clock.
 	private final Map<Integer, Integer> aliasIndexByNpc = new HashMap<>();
 	private final Map<Integer, Integer> nextAdvanceTickByNpc = new HashMap<>();
 
@@ -230,9 +120,8 @@ public class DogSwapperPlugin extends Plugin
 			if (tick >= e.getValue())
 			{
 				int npcIndex = e.getKey();
-				int next = aliasIndexByNpc.getOrDefault(npcIndex, 0) + 1;
-				aliasIndexByNpc.put(npcIndex, next);
-				e.setValue(tick + 10);
+				aliasIndexByNpc.put(npcIndex, aliasIndexByNpc.getOrDefault(npcIndex, 0) + 1);
+				e.setValue(tick + TICKS_PER_ALIAS);
 			}
 		}
 	}
@@ -243,31 +132,23 @@ public class DogSwapperPlugin extends Plugin
 		NPC npc = event.getNpc();
 		if (npc != null)
 		{
-			int npcIndex = npc.getIndex();
-			aliasIndexByNpc.remove(npcIndex);
-			nextAdvanceTickByNpc.remove(npcIndex);
+			aliasIndexByNpc.remove(npc.getIndex());
+			nextAdvanceTickByNpc.remove(npc.getIndex());
 		}
 	}
 
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
-		if (client.getGameState() != GameState.LOGGED_IN)
+		if (!config.swapLeftClick() || client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
 		}
 
 		MenuEntry entry = event.getMenuEntry();
-		String breed = resolveBreed(entry);
-		if (breed == null)
+		if (resolveBreed(entry) != null)
 		{
-			return;
-		}
-
-		// Main feature: make the target option the left-click.
-		// Explicitly prioritize every dog entry, not just Dig.
-		if (config.swapLeftClick())
-		{
+			// Prioritize every dog entry so its target stays yellow.
 			entry.setDeprioritized(false);
 		}
 	}
@@ -293,6 +174,7 @@ public class DogSwapperPlugin extends Plugin
 			{
 				continue;
 			}
+
 			String target = Text.removeTags(entry.getTarget());
 			String customName = namedPetsName(npcForEntry(entry));
 			if (!config.overridePetNames() && customName != null)
@@ -303,6 +185,7 @@ public class DogSwapperPlugin extends Plugin
 				}
 				continue;
 			}
+
 			String alias = currentAliasFor(entry, breed);
 			if (alias != null && !alias.equals(target))
 			{
@@ -325,9 +208,8 @@ public class DogSwapperPlugin extends Plugin
 			return;
 		}
 
-		// Find the Dig entry for a dog in this menu, if any.
-		// Resolve by NPC, not by target text: the target may
-		// already be an alias (ours) or a custom pet name.
+		// Resolve by NPC, not target text: the target may already
+		// be an alias or a custom pet name.
 		int digIndex = -1;
 		for (int i = 0; i < entries.length; i++)
 		{
@@ -341,12 +223,9 @@ public class DogSwapperPlugin extends Plugin
 		}
 		if (digIndex < 0)
 		{
-			return; // no dog in this menu, leave it alone
+			return;
 		}
 
-		// Walk here must not win left-click over Dig. Every dog
-		// entry in this menu is explicitly prioritized, so its
-		// target stays yellow.
 		for (MenuEntry entry : entries)
 		{
 			if ("Walk here".equalsIgnoreCase(entry.getOption()))
@@ -359,8 +238,7 @@ public class DogSwapperPlugin extends Plugin
 			}
 		}
 
-		// Move the Dig entry to the left-click slot: the last
-		// entry in the array is the left-click entry in RuneLite.
+		// The last entry in the array is the left-click entry.
 		if (digIndex != entries.length - 1)
 		{
 			MenuEntry dig = entries[digIndex];
@@ -393,6 +271,8 @@ public class DogSwapperPlugin extends Plugin
 		return null;
 	}
 
+	// Named Pets only renames in the right-click menu, never the
+	// hover menu, so read its custom name from its own config.
 	private String namedPetsName(NPC npc)
 	{
 		if (npc == null)
@@ -411,13 +291,8 @@ public class DogSwapperPlugin extends Plugin
 		}
 	}
 
-	/**
-	 * Returns the breed key for a menu entry, or null if not a dog.
-	 * Source of truth is the NPC definition name, looked up by the
-	 * entry's identifier (NPC index). That survives other plugins
-	 * renaming the menu target, and survives our own aliasing.
-	 * Falls back to matching the (tag-stripped) target text.
-	 */
+	// Breed from the NPC definition, so other plugins renaming the
+	// menu target cannot break the match. Falls back to target text.
 	private String resolveBreed(MenuEntry entry)
 	{
 		try
@@ -425,24 +300,14 @@ public class DogSwapperPlugin extends Plugin
 			NPC npc = npcForEntry(entry);
 			if (npc != null)
 			{
-				net.runelite.api.NPCComposition comp = npc.getTransformedComposition();
+				NPCComposition comp = npc.getTransformedComposition();
 				if (comp == null)
 				{
 					comp = npc.getComposition();
 				}
-				if (comp != null)
+				if (comp != null && comp.getName() != null)
 				{
-					String defName = comp.getName();
-					if (defName != null && ALIASES.containsKey(defName))
-					{
-						return defName;
-					}
-					// Definition name is a real breed we don't know,
-					// or a generic dog with no Dig — not a match.
-					if (defName != null)
-					{
-						return null;
-					}
+					return ALIASES.containsKey(comp.getName()) ? comp.getName() : null;
 				}
 			}
 		}
@@ -466,12 +331,7 @@ public class DogSwapperPlugin extends Plugin
 		return null;
 	}
 
-	/**
-	 * Current alias for this dog. The alias advances every 10 game
-	 * ticks (6 seconds) on this NPC's own clock in onGameTick;
-	 * this method only displays it, never advances it. All entries
-	 * for the same NPC in one menu share the current alias.
-	 */
+	// Display only: onGameTick advances the alias.
 	private String currentAliasFor(MenuEntry entry, String breed)
 	{
 		List<String> aliases = ALIASES.get(breed);
@@ -480,11 +340,10 @@ public class DogSwapperPlugin extends Plugin
 			return null;
 		}
 		int npcIndex = entry.getIdentifier();
-		int tick = client.getTickCount();
 		if (!aliasIndexByNpc.containsKey(npcIndex))
 		{
 			aliasIndexByNpc.put(npcIndex, 1);
-			nextAdvanceTickByNpc.put(npcIndex, tick + 10);
+			nextAdvanceTickByNpc.put(npcIndex, client.getTickCount() + TICKS_PER_ALIAS);
 		}
 		int index = aliasIndexByNpc.getOrDefault(npcIndex, 0);
 		return aliases.get(index % aliases.size());
