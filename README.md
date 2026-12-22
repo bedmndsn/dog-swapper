@@ -1,13 +1,14 @@
 # Dog Swapper [![Plugin Installs](http://img.shields.io/endpoint?url=https://api.runelite.net/pluginhub/shields/installs/plugin/dog-swapper&label=Active%20installs)](https://runelite.net/plugin-hub/bedmndsn)
 
 Dog Swapper is a RuneLite plugin that makes **Dig** the left-click
-action on dog NPCs, and renames dogs in the menu to Ze Frank
+action on pet dogs, and renames pet dogs in the menu to Ze Frank
 nicknames — one new name every 6 seconds, Humphrey Dumphrey-style.
 
 ## Features
 
-- **Left-click swap** — Dig becomes the left-click action on all dog
-  NPCs, including the 12 OSRS dog breeds listed below.
+- **Left-click swap** — Dig becomes the left-click action on pet
+  dogs, the 12 OSRS pet dog breeds listed below. It does not
+  affect other dog NPCs.
 - **Ze Frank nicknames** — the display name of Border Collies, Corgis,
   Greyhounds, Huskies, Chihuahuas, and Pugs changes to the next
   Ze Frank mispronunciation of their breed name every 10 game ticks
@@ -35,12 +36,12 @@ Settings are under **Settings > Dog Swapper**.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| Swap left-click on dogs | On | Makes the target option the left-click action on dog NPCs |
+| Swap left-click on dogs | On | Makes the target option the left-click action on pet dogs |
 | Target option | `Dig` | The exact in-game menu option to make left-click |
 | Ze Frank nicknames | Off | Changes breed nicknames in the menu, one new name every 6 seconds |
 | Override custom pet names | On | Replace a custom pet name from Pet Names / Named Pets with the Ze Frank nickname |
 
-## OSRS dog breeds
+## OSRS pet dog breeds
 
 | Breed | Nicknames |
 | --- | --- |
@@ -103,11 +104,8 @@ Instagram ([@zezeiamze](https://www.instagram.com/zezeiamze)).
 - Dachshund — https://www.instagram.com/reel/DCs1K37MmLw/
 - German Shepherd — https://www.facebook.com/reel/552617090969356/
 
-Dachshund and German Shepherd are not OSRS breeds, so they are not
-active in the plugin. German Shepherd nicknames — Germangerdang,
-Sheparperdog — and Dachshund nicknames — Darchengedinges,
-Hundendarken — are recorded in a commented block in
-`DogSwapperPlugin.java` for reference.
+Dachshund and German Shepherd are not OSRS pet breeds, so they are
+not active in the plugin.
 
 ## Development
 

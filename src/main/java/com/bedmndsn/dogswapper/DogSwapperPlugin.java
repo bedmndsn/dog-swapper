@@ -27,8 +27,8 @@ import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.Text;
 
 /**
- * Makes Dig the left-click action on dogs, and optionally renames
- * dogs in the menu to Ze Frank nicknames, one new name every
+ * Makes Dig the left-click action on pet dogs, and optionally renames
+ * pet dogs in the menu to Ze Frank nicknames, one new name every
  * 10 game ticks (6 seconds) on each dog's own clock.
  *
  * Menu entries only: no automation, no input, no network requests.
@@ -39,7 +39,7 @@ import net.runelite.client.util.Text;
 @Slf4j
 @PluginDescriptor(
 	name = "Dog Swapper",
-	description = "Swaps left-click to Dig on dogs, with Ze Frank dog nicknames that change every few seconds",
+	description = "Swaps left-click to Dig on pet dogs, with Ze Frank dog nicknames that change every few seconds",
 	tags = {"dog", "pet", "menu", "swapper", "border collie", "ze frank"}
 )
 public class DogSwapperPlugin extends Plugin

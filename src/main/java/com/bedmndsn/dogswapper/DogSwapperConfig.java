@@ -10,7 +10,7 @@ public interface DogSwapperConfig extends Config
 	@ConfigItem(
 		keyName = "swapLeftClick",
 		name = "Swap left-click on dogs",
-		description = "Makes the target option (below) the left-click action on dog NPCs. Turn this off if you use Menu Entry Swapper for dogs instead — see README, Conflicts.",
+		description = "Makes the target option (below) the left-click action on pet dogs. Turn this off if you use Menu Entry Swapper for dogs instead — see README, Conflicts.",
 		position = 0
 	)
 	default boolean swapLeftClick()
@@ -21,7 +21,7 @@ public interface DogSwapperConfig extends Config
 	@ConfigItem(
 		keyName = "targetOption",
 		name = "Target option",
-		description = "The exact in-game menu option to make left-click on dogs.",
+		description = "The exact in-game menu option to make left-click on pet dogs.",
 		position = 1
 	)
 	default String targetOption()
@@ -32,7 +32,7 @@ public interface DogSwapperConfig extends Config
 	@ConfigItem(
 		keyName = "renameDogs",
 		name = "Ze Frank nicknames",
-		description = "Renames dogs in the menu to Ze Frank nicknames, one new name every 6 seconds, Humphrey Dumphrey-style. Off by default — the left-click swap is the main feature, this is an easter egg.",
+		description = "Renames pet dogs in the menu to Ze Frank nicknames, one new name every 6 seconds, Humphrey Dumphrey-style. Off by default — the left-click swap is the main feature, this is an easter egg.",
 		position = 2
 	)
 	default boolean renameDogs()
